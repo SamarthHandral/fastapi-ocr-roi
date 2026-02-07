@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+.venv/
+venv/
+
+# FastAPI / Uvicorn
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node / Frontend cache (just in case)
+node_modules/
+
+# IDE
+.vscode/
+.idea/
+
+# Captured images (keep folder, ignore files)
+static/captured/*
+!static/captured/.gitkeep
+
+# Database (if using sqlite later)
+*.db

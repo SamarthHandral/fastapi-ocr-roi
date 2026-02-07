@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Live Camera</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+    <h2>Samarth OCR System</h2>
+
+    <div class="main-container">
+    
+        <!-- LIVE FEED -->
+        <div class="panel">
+            <h3>Live Feed</h3>
+    
+            <div class="video-container">
+                <img id="video" src="/video_feed">
+                <canvas id="canvas" width="640" height="480"></canvas>
+            </div>
+    
+            <div class="controls">
+                <button onclick="saveROI()">💾 Save ROI</button>
+                <button onclick="capture()">📸 Capture</button>
+            </div>
+        </div>
+    
+        <!-- CAPTURED RESULT -->
+        <div class="panel">
+            <h3>Captured Result</h3>
+            <div id="result">No capture yet</div>
+        </div>
+    
+    </div>
+    
+    <script src="/static/js/app_v2.js"></script>
+
+
+</body>
+</html>

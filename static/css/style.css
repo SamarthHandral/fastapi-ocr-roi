@@ -1,0 +1,96 @@
+body {
+    font-family: Arial, sans-serif;
+    background: #f4f6f8;
+    margin: 0;
+    padding: 20px;
+}
+
+h2 {
+    text-align: center;
+}
+
+.main-container {
+    display: flex;
+    gap: 20px;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.panel {
+    background: white;
+    padding: 15px;
+    border-radius: 8px;
+    box-shadow: 0 0 10px rgba(0,0,0,0.1);
+}
+
+.panel h3 {
+    text-align: center;
+    margin-top: 0;
+}
+.video-container {
+    position: relative;
+    display: inline-block;
+}
+
+#video {
+    width: 640px;
+    height: 480px;
+    border: 2px solid black;
+}
+
+#canvas {
+    position: absolute;   /* overlay */
+    top: 0;
+    left: 0;
+    width: 640px;
+    height: 480px;
+    z-index: 10;          /* higher than image */
+    /* pointer-events: auto; */
+    cursor: crosshair;
+    background: transparent;
+    border: 2px dashed red;
+    touch-action: none;
+}
+
+.controls {
+    margin-top: 10px;
+    text-align: center;
+}
+
+button {
+    padding: 12px 25px;
+    font-size: 16px;
+    margin: 5px;
+    cursor: pointer;
+}
+
+#result img {
+    width: 640px;
+    border: 2px solid #333;
+    margin-top: 10px;
+}
+
+#result ul {
+    text-align: left;
+    padding-left: 20px;
+}
+
+/* for form */
+
+.form-container {
+    display: flex;
+    gap: 20px;
+    justify-content: center;
+    margin-bottom: 20px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+}
+
+.form-group input {
+    padding: 8px;
+    font-size: 14px;
+    width: 180px;
+}
