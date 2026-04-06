@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import StreamingResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
@@ -10,38 +10,40 @@ import numpy as np
 from pydantic import BaseModel
 import logging
 
+# ------------------ CONFIG ------------------
 logging.basicConfig(level=logging.INFO)
 
-app = FastAPI()
-app.mount("/static", StaticFiles(directory="static"), name="static")
-templates = Jinja2Templates(directory="templates")
-ROI = None
-
 APP_AUTHOR = "Samarth Handral"
-
-logging.info(f"OCR System started | Author: {APP_AUTHOR} | Description: FastAPI + OpenCV + EasyOCR with ROI-based capture")
-
-camera = cv2.VideoCapture("/dev/video0")
-latest_frame = None
-reader = easyocr.Reader(['en'], gpu=True)
-
 CAPTURE_DIR = "static/captured"
 os.makedirs(CAPTURE_DIR, exist_ok=True)
 
-# class CaptureRequest(BaseModel):
-#     operator: str
-#     part_name: str
-#     part_number: str
-#     fromthreshold: float
-#     tothreshold: float
+# Set GPU = True only if available (Jetson etc.)
+USE_GPU = False
 
+# ------------------ APP INIT ------------------
+app = FastAPI()
+app.mount("/static", StaticFiles(directory="static"), name="static")
+templates = Jinja2Templates(directory="templates")
+
+logging.info(f"OCR System started | Author: {APP_AUTHOR}")
+
+# ------------------ GLOBALS ------------------
+camera = cv2.VideoCapture("/dev/video0")
+latest_frame = None
+ROI = None
+
+reader = easyocr.Reader(['en'], gpu=USE_GPU)
+
+# ------------------ FRAME STREAM ------------------
 def gen_frames():
     global latest_frame
+
     while True:
         success, frame = camera.read()
         if not success:
-            print("camera not connected")
+            logging.error("Camera not connected")
             break
+
         latest_frame = frame.copy()
 
         ret, buffer = cv2.imencode(".jpg", frame)
@@ -52,46 +54,14 @@ def gen_frames():
             b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n"
         )
 
-def sort_left_to_right(results):
-    return sorted(results, key=lambda r: min(pt[0] for pt in r[0]))
-
-def merge_digits(results):
-    digits = []
-
-    for _, text, conf in results:
-        if text.isdigit():
-            digits.append(text)
-
-    if not digits:
-        return None
-
-    return "".join(digits)
-
-def insert_decimal(number_str):
-    if len(number_str) < 2:
-        return None  # can't insert decimal
-
-    return number_str[:-1] + "." + number_str[-1]
-
-@app.get("/", response_class=HTMLResponse)
-async def index(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
-
-
-@app.get("/video_feed")
-def video_feed():
-    return StreamingResponse(
-        gen_frames(),
-        media_type="multipart/x-mixed-replace; boundary=frame"
-    )
-
+# ------------------ UTIL FUNCTIONS ------------------
 def draw_ocr_boxes(frame, results, offset=(0, 0)):
     ox, oy = offset
 
     for bbox, text, conf in results:
         pts = [(int(x + ox), int(y + oy)) for x, y in bbox]
 
-        cv2.polylines(  
+        cv2.polylines(
             frame,
             [np.array(pts)],
             isClosed=True,
@@ -113,62 +83,54 @@ def draw_ocr_boxes(frame, results, offset=(0, 0)):
     return frame
 
 
-# @app.post("/capture")
-# def capture_frame(data: CaptureRequest):
-#     global latest_frame, ROI
-#     print("CAPTURE CALLED")
+def preprocess_image(img):
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    blur = cv2.GaussianBlur(gray, (5, 5), 0)
+    thresh = cv2.threshold(
+        blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
+    )[1]
+    return thresh
 
-#     frame = latest_frame.copy()
 
-#     # Crop ROI
-#     if ROI:
-#         x1, y1, x2, y2 = ROI
-#         frame = frame[y1:y2, x1:x2]
-#     else:
-#         frame = frame
-#         x1, y1 = 0, 0
+def extract_text(results, mode):
+    final = []
 
-#     # OCR (numeric only)
-#     results = reader.readtext(
-#         frame,
-#         allowlist="0123456789"
-#     )
+    for _, text, conf in results:
+        if conf < 0.5:
+            continue
 
-#     # Draw OCR boxes on ORIGINAL frame
-#     annotated_frame = draw_ocr_boxes(
-#         frame,
-#         results,
-#         offset=(x1, y1)
-#     )
+        if mode == "numeric":
+            if text.isdigit():
+                final.append(text)
+        else:
+            final.append(text)
 
-#     # OPTIONAL: draw ROI box
-#     if ROI:
-#         cv2.rectangle(
-#             annotated_frame,
-#             (x1, y1),
-#             (x2, y2),
-#             (0, 0, 255),
-#             2
-#         )
+    return final
 
-#     # SAVE THE ANNOTATED IMAGE (THIS IS KEY)
-#     filename = datetime.now().strftime("%Y%m%d_%H%M%S.jpg")
-#     save_path = os.path.join(CAPTURE_DIR, filename)
-#     print("RETURNING IMAGE:", save_path)
-#     cv2.imwrite(save_path, annotated_frame)
+# ------------------ ROUTES ------------------
+@app.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    return templates.TemplateResponse("index.html", {"request": request})
 
-#     return {
-#         "status": "success",
-#         "image_path": f"static/captured/{filename}"
-#     }
+
+@app.get("/video_feed")
+def video_feed():
+    return StreamingResponse(
+        gen_frames(),
+        media_type="multipart/x-mixed-replace; boundary=frame"
+    )
+
 
 @app.post("/capture")
-def capture_frame():
+def capture_frame(mode: str = Query("numeric")):
     global latest_frame, ROI
+    print("MODE RECEIVED:", mode)
+    if latest_frame is None:
+        return {"status": "error", "message": "No frame available"}
 
     frame = latest_frame.copy()
 
-    # ROI
+    # ROI cropping
     if ROI:
         x1, y1, x2, y2 = ROI
         roi_img = frame[y1:y2, x1:x2]
@@ -176,29 +138,42 @@ def capture_frame():
         roi_img = frame
         x1, y1 = 0, 0
 
-    results = reader.readtext(
-        roi_img,
-        allowlist="0123456789"
-    )
+    # 🔥 Preprocessing (improves accuracy)
+    processed_img = preprocess_image(roi_img)
 
+    # 🔥 OCR mode switch
+    if mode == "numeric":
+        results = reader.readtext(
+            processed_img,
+            allowlist="0123456789"
+        )
+    else:
+        results = reader.readtext(processed_img)
+
+    # Draw boxes on original frame
     annotated = draw_ocr_boxes(
         frame,
         results,
         offset=(x1, y1)
     )
 
+    # Save image
     filename = datetime.now().strftime("%Y%m%d_%H%M%S.jpg")
-    save_path = os.path.join("static/captured", filename)
-
+    save_path = os.path.join(CAPTURE_DIR, filename)
     cv2.imwrite(save_path, annotated)
+
+    # Extract clean text
+    final_text = extract_text(results, mode)
 
     return {
         "status": "success",
+        "mode": mode,
+        "text": final_text,
         "image_path": f"static/captured/{filename}"
     }
 
 
-
+# ------------------ ROI ------------------
 class ROIData(BaseModel):
     x1: int
     y1: int
